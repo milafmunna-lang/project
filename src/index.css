@@ -1,0 +1,454 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-ice-50: #f0f9ff;
+  --color-ice-100: #e0f2fe;
+  --color-ice-200: #bae6fd;
+  --color-ice-300: #7dd3fc;
+  --color-ice-400: #38bdf8;
+  --color-ice-500: #0ea5e9;
+  --color-ice-600: #0284c7;
+  --color-ice-700: #0369a1;
+  --color-ice-900: #040b1a;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #040b1a;
+    color: #e6f4ff;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    color: #f0f9ff;
+  }
+
+  body {
+    background-color: #040b1a;
+    background-image:
+      radial-gradient(ellipse 72% 52% at 14% 6%, rgba(34, 211, 238, 0.22), transparent 58%),
+      radial-gradient(ellipse 68% 50% at 88% 12%, rgba(56, 189, 248, 0.20), transparent 55%),
+      radial-gradient(ellipse 64% 48% at 50% 96%, rgba(14, 165, 233, 0.22), transparent 62%),
+      linear-gradient(155deg, #020814 0%, #06142e 45%, #092147 80%, #051128 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
+    color: #dbeeff;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: rgba(6, 20, 46, 0.72);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(56, 189, 248, 0.32);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(34, 211, 238, 0.56);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   DEEP NAVY + ICE BLUE + CYAN GLASSMORPHISM SURFACES
+   No backdrop-filter over WebGL canvas to preserve silky 60fps.
+   ============================================================ */
+.campus-surface {
+  background: linear-gradient(
+    145deg,
+    rgba(10, 30, 62, 0.78) 0%,
+    rgba(6, 20, 44, 0.72) 100%
+  );
+  border: 1px solid rgba(103, 232, 249, 0.22);
+  box-shadow:
+    0 16px 40px -18px rgba(0, 0, 0, 0.65),
+    0 0 24px -14px rgba(34, 211, 238, 0.32),
+    0 1px 0 0 rgba(186, 230, 253, 0.14) inset;
+}
+
+.campus-surface-solid {
+  background: rgba(7, 21, 46, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow:
+    0 18px 36px -14px rgba(0, 0, 0, 0.72),
+    0 0 20px -12px rgba(34, 211, 238, 0.26);
+}
+
+.ice-card-hover {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms ease;
+  will-change: transform;
+}
+
+.ice-card-hover:hover {
+  transform: translateY(-3px) perspective(900px) rotateX(0.8deg);
+  border-color: rgba(103, 232, 249, 0.54);
+  box-shadow:
+    0 22px 46px -16px rgba(0, 0, 0, 0.72),
+    0 0 28px -8px rgba(34, 211, 238, 0.42),
+    0 1px 0 0 rgba(224, 242, 254, 0.22) inset;
+}
+
+/* Primary glowing cyan-ice button */
+.ice-btn-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(125deg, #0284c7 0%, #06b6d4 52%, #38bdf8 100%);
+  background-size: 180% 180%;
+  color: #ffffff;
+  border: 1px solid rgba(165, 243, 252, 0.38);
+  box-shadow:
+    0 10px 26px -10px rgba(34, 211, 238, 0.58),
+    0 1px 0 0 rgba(255, 255, 255, 0.28) inset;
+  transition:
+    transform 180ms ease,
+    box-shadow 220ms ease,
+    background-position 360ms ease,
+    border-color 220ms ease;
+}
+
+.ice-btn-primary:hover:not(:disabled) {
+  background-position: 100% 50%;
+  transform: translateY(-1px);
+  border-color: rgba(224, 242, 254, 0.65);
+  box-shadow:
+    0 14px 32px -8px rgba(34, 211, 238, 0.72),
+    0 0 18px -4px rgba(103, 232, 249, 0.45);
+}
+
+.ice-btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.ice-btn-ghost {
+  background: rgba(12, 34, 68, 0.66);
+  border: 1px solid rgba(103, 232, 249, 0.28);
+  color: #e0f2fe;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.ice-btn-ghost:hover:not(:disabled) {
+  background: rgba(14, 48, 92, 0.85);
+  border-color: rgba(103, 232, 249, 0.58);
+  box-shadow: 0 0 16px -6px rgba(34, 211, 238, 0.4);
+  transform: translateY(-1px);
+  color: #ffffff;
+}
+
+.ice-input {
+  background: rgba(6, 20, 44, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.30);
+  color: #f0f9ff;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.ice-input::placeholder {
+  color: #7ea3c7;
+}
+
+.ice-input:focus {
+  outline: none;
+  background: rgba(9, 28, 60, 0.92);
+  border-color: #22d3ee;
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.22);
+}
+
+.ice-input option {
+  background-color: #06152e;
+  color: #f0f9ff;
+}
+
+/* Smooth page enter animation */
+@keyframes icePageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ice-page-enter {
+  animation: icePageEnter 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ice-gradient-text {
+  background: linear-gradient(118deg, #ffffff 0%, #a5f3fc 42%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Subtle futuristic scan-line sheen on hover for primary cards */
+.cyber-grid-overlay {
+  background-image:
+    linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* ============================================================
+   GLOBAL DARK-NAVY GLASS HARMONIZATION
+   Ensures both legacy dark-slate modules and recently authored
+   ice-light components render with crisp glowing white/cyan
+   legibility against the deep-navy 3D neural network backdrop.
+   ============================================================ */
+
+/* Remap previous light-theme navy ink classes to luminous ice-blue/white */
+.text-\[\#0b2545\] {
+  color: #f0f9ff;
+}
+.text-\[\#16324f\] {
+  color: #e0f2fe;
+}
+.text-\[\#24476b\] {
+  color: #c7e6ff;
+}
+.text-\[\#335474\] {
+  color: #b4dcff;
+}
+.text-\[\#486581\] {
+  color: #93bedf;
+}
+.text-\[\#5c7a99\] {
+  color: #7ea8cc;
+}
+
+/* Remap soft light-tinted pills/alerts/surfaces to glowing deep-glass badges */
+.bg-white\/70,
+.bg-white\/75,
+.bg-white\/80,
+.bg-white\/85,
+.bg-white\/90 {
+  background-color: rgba(11, 34, 70, 0.72);
+}
+.hover\:bg-white\/70:hover,
+.hover\:bg-white\/75:hover,
+.hover\:bg-white\/80:hover {
+  background-color: rgba(14, 48, 92, 0.80);
+}
+.bg-sky-50,
+.bg-sky-50\/70,
+.bg-sky-50\/80,
+.bg-sky-50\/90,
+.bg-sky-100,
+.bg-sky-100\/70,
+.bg-sky-100\/80 {
+  background-color: rgba(12, 46, 88, 0.62);
+}
+.text-sky-600 {
+  color: #38bdf8;
+}
+.text-sky-700,
+.text-sky-800,
+.text-sky-900 {
+  color: #7dd3fc;
+}
+.text-cyan-600 {
+  color: #22d3ee;
+}
+.hover\:text-sky-900:hover,
+.hover\:text-sky-700:hover {
+  color: #ffffff;
+}
+.hover\:bg-sky-50:hover,
+.hover\:bg-sky-50\/80:hover,
+.hover\:bg-sky-100:hover {
+  background-color: rgba(14, 58, 108, 0.52);
+}
+.bg-sky-200,
+.bg-sky-200\/70,
+.bg-sky-200\/80 {
+  background-color: rgba(56, 189, 248, 0.22);
+}
+.border-sky-200,
+.border-sky-200\/60,
+.border-sky-200\/70,
+.border-sky-200\/80,
+.border-sky-300 {
+  border-color: rgba(103, 232, 249, 0.28);
+}
+
+.bg-emerald-50,
+.bg-emerald-50\/80,
+.bg-emerald-50\/85,
+.bg-emerald-50\/90,
+.bg-emerald-100 {
+  background-color: rgba(6, 78, 59, 0.42);
+}
+.text-emerald-700,
+.text-emerald-800,
+.text-emerald-900 {
+  color: #6ee7b7;
+}
+.border-emerald-200,
+.border-emerald-300 {
+  border-color: rgba(52, 211, 153, 0.42);
+}
+
+.bg-rose-50,
+.bg-rose-50\/80,
+.bg-rose-50\/90,
+.bg-rose-100 {
+  background-color: rgba(136, 19, 55, 0.44);
+}
+.text-rose-700,
+.text-rose-800,
+.text-rose-900 {
+  color: #fda4af;
+}
+.border-rose-200,
+.border-rose-300 {
+  border-color: rgba(251, 113, 133, 0.45);
+}
+
+.bg-amber-50,
+.bg-amber-50\/80,
+.bg-amber-50\/90,
+.bg-amber-100 {
+  background-color: rgba(120, 53, 15, 0.42);
+}
+.text-amber-700,
+.text-amber-800,
+.text-amber-900 {
+  color: #fcd34d;
+}
+.border-amber-200,
+.border-amber-300 {
+  border-color: rgba(251, 191, 36, 0.42);
+}
+
+.bg-cyan-50,
+.bg-cyan-100 {
+  background-color: rgba(8, 70, 92, 0.56);
+}
+.text-cyan-700,
+.text-cyan-800 {
+  color: #67e8f9;
+}
+
+/* Harmonize legacy slate/violet modules onto Ice Blue + Cyan Deep Navy Glass */
+.ice-theme-content .text-violet-300,
+.ice-theme-content .text-violet-400,
+.ice-theme-content .text-violet-200 {
+  color: #67e8f9;
+}
+.ice-theme-content button.bg-violet-600 {
+  background: linear-gradient(125deg, #0284c7 0%, #06b6d4 100%);
+  border: 1px solid rgba(165, 243, 252, 0.35);
+  box-shadow: 0 8px 22px -10px rgba(34, 211, 238, 0.55);
+  color: #ffffff;
+}
+.ice-theme-content button.bg-violet-600:hover {
+  background: linear-gradient(125deg, #0ea5e9 0%, #22d3ee 100%);
+}
+.ice-theme-content .bg-violet-950,
+.ice-theme-content .bg-violet-950\/90,
+.ice-theme-content .bg-violet-600\/20,
+.ice-theme-content .bg-violet-500\/10 {
+  background-color: rgba(14, 58, 102, 0.55);
+}
+.ice-theme-content .border-violet-500,
+.ice-theme-content .border-violet-500\/30,
+.ice-theme-content .border-violet-500\/40 {
+  border-color: rgba(56, 189, 248, 0.45);
+}
+.ice-theme-content .bg-slate-950,
+.ice-theme-content .bg-slate-950\/50,
+.ice-theme-content .bg-slate-950\/60,
+.ice-theme-content .bg-slate-950\/70,
+.ice-theme-content .bg-slate-950\/80,
+.ice-theme-content .bg-slate-950\/90,
+.ice-theme-content .bg-slate-900,
+.ice-theme-content .bg-slate-900\/60,
+.ice-theme-content .bg-slate-900\/70,
+.ice-theme-content .bg-slate-900\/90 {
+  background-color: rgba(7, 22, 48, 0.72);
+}
+.ice-theme-content .border-slate-800,
+.ice-theme-content .border-slate-800\/70,
+.ice-theme-content .border-slate-800\/80,
+.ice-theme-content .border-slate-700,
+.ice-theme-content .border-slate-700\/70 {
+  border-color: rgba(103, 232, 249, 0.22);
+}
+.ice-theme-content .divide-slate-800\/80 > :not(:first-child) {
+  border-color: rgba(56, 189, 248, 0.16);
+}
+.ice-theme-content input,
+.ice-theme-content select,
+.ice-theme-content textarea {
+  color: #f0f9ff;
+  background-color: rgba(6, 20, 44, 0.82);
+  border-color: rgba(56, 189, 248, 0.30);
+}
+.ice-theme-content input::placeholder,
+.ice-theme-content textarea::placeholder {
+  color: #7ea3c7;
+}
+.ice-theme-content input option,
+.ice-theme-content select option {
+  background-color: #06152e;
+  color: #f0f9ff;
+}
+
+/* Print stylesheet for PDF Attendance Reports & Certificates */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0b2545 !important;
+    background-image: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .campus-surface,
+  .campus-surface-solid {
+    background: #ffffff !important;
+    color: #0b2545 !important;
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+  }
+  .print-area {
+    background: #ffffff !important;
+    color: #0b2545 !important;
+    border: 2px solid #0284c7 !important;
+    box-shadow: none !important;
+  }
+  .text-\[\#0b2545\],
+  .text-\[\#16324f\],
+  .text-\[\#24476b\],
+  .text-\[\#335474\],
+  .text-\[\#486581\] {
+    color: #0b2545 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
