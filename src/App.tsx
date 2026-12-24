@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   LayoutDashboard,
   Video,
@@ -19,12 +19,14 @@ import {
   LogOut,
   Menu,
   X,
+  KeyRound,
 } from 'lucide-react';
-import { setAuthToken, getInitials } from './lib/api';
+import { apiFetch, apiLogout, setAuthToken, getInitials } from './lib/api';
 import type { NavSection, UserProfile } from './types';
 const IceBlueBackground3D = lazy(() => import('./components/IceBlueBackground3D'));
 import { AuthScreen } from './components/AuthScreen';
 import { SignInFaceGate } from './components/SignInFaceGate';
+import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { DashboardHome } from './components/DashboardHome';
 import type { VerifiedAttendanceReceipt } from './lib/faceCapture';
 import { VideoClassesModule } from './components/VideoClassesModule';
@@ -43,11 +45,33 @@ import { FacultyPortal, AdminPortal } from './components/PortalsModule';
 export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [pendingUser, setPendingUser] = useState<UserProfile | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [showChangePw, setShowChangePw] = useState(false);
   const [faceVerifiedAtSignIn, setFaceVerifiedAtSignIn] = useState(false);
   const [signInFaceReceipt, setSignInFaceReceipt] = useState<VerifiedAttendanceReceipt | null>(null);
   const [attendanceInitialTab, setAttendanceInitialTab] = useState<'qr' | 'face' | 'reports'>('qr');
   const [section, setSection] = useState<NavSection>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Restore session across page refreshes via HttpOnly session cookie
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ user: UserProfile }>('/api/auth/me')
+      .then((res) => {
+        if (active && res.user) {
+          setUser(res.user);
+        }
+      })
+      .catch(() => {
+        // No active session — stay on Sign In screen
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const backgroundLayer = (
     <Suspense
@@ -61,6 +85,17 @@ export default function App() {
       <IceBlueBackground3D />
     </Suspense>
   );
+
+  if (checkingSession) {
+    return (
+      <div className="relative min-h-screen flex items-center justify-center">
+        {backgroundLayer}
+        <div className="relative z-10 campus-surface rounded-2xl px-6 py-4 text-sm text-sky-100">
+          Checking session...
+        </div>
+      </div>
+    );
+  }
 
   if (!user && pendingUser) {
     return (
@@ -127,9 +162,10 @@ export default function App() {
   const visibleNav = navItems.filter((item) => !item.roles || item.roles.includes(user.role));
 
   function handleLogout() {
-    setAuthToken(null);
+    void apiLogout();
     setUser(null);
     setPendingUser(null);
+    setShowChangePw(false);
     setFaceVerifiedAtSignIn(false);
     setSignInFaceReceipt(null);
     setAttendanceInitialTab('qr');
@@ -203,6 +239,18 @@ export default function App() {
             </div>
           </div>
         </div>
+        {!user.is_demo && (
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setShowChangePw(true);
+            }}
+            className="ice-btn-ghost w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold"
+          >
+            <KeyRound className="w-3.5 h-3.5" /> Change Password
+          </button>
+        )}
         <button
           type="button"
           onClick={handleLogout}
@@ -282,6 +330,7 @@ export default function App() {
           {section === 'admin-portal' && user.role === 'admin' && <AdminPortal />}
         </main>
       </div>
+      {showChangePw && <ChangePasswordModal onClose={() => setShowChangePw(false)} />}
     </div>
   );
 }

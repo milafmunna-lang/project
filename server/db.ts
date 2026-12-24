@@ -452,6 +452,16 @@ export function initDatabase(): void {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- Single-use SHA-256 hashed password reset tokens (never stores plaintext tokens)
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE INDEX IF NOT EXISTS idx_att_records_student ON attendance_records(student_id);
     CREATE INDEX IF NOT EXISTS idx_results_student ON semester_results(student_id, semester);
     CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read);
@@ -459,7 +469,21 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_doubts_status ON doubts(status);
     CREATE INDEX IF NOT EXISTS idx_video_classes_status ON video_classes(status, scheduled_date);
     CREATE INDEX IF NOT EXISTS idx_video_chat_class ON video_class_messages(class_id);
+    CREATE INDEX IF NOT EXISTS idx_pw_reset_user ON password_reset_tokens(user_id);
   `);
+
+  // Safe non-destructive migration: add token_version column for session invalidation on password change/reset
+  const userCols = db.prepare(`PRAGMA table_info(users)`).all() as Array<{ name: string }>;
+  if (!userCols.some((c) => c.name === 'token_version')) {
+    db.exec(`ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1;`);
+  }
+
+  // Safe case-insensitive unique index on email (only when no existing duplicates conflict)
+  try {
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users(lower(email));`);
+  } catch {
+    // Keep existing data intact if legacy case-variant duplicates exist
+  }
 
   const userCount = (db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number }).count;
   if (userCount === 0) {

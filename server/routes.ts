@@ -5,7 +5,10 @@ import { db } from './db.ts';
 import {
   hashPassword,
   verifyPassword,
+  hashResetToken,
   createSessionToken,
+  setSessionCookie,
+  clearSessionCookie,
   requireAuth,
   requireRole,
   generateRotatingQrToken,
@@ -29,6 +32,7 @@ function sanitizeUser(row: Record<string, unknown>) {
   if (!row) return null;
   const copy = { ...row };
   delete copy.password_hash;
+  delete copy.token_version;
   return copy;
 }
 
@@ -148,8 +152,10 @@ apiRouter.post('/auth/demo-login', (req, res) => {
     name: String(row.name),
     role: row.role as 'student' | 'faculty' | 'admin',
     isDemo: true,
+    tokenVersion: Number(row.token_version ?? 1),
   });
-  res.json({ token, user: sanitizeUser(row) });
+  setSessionCookie(res, token);
+  res.json({ token, user: sanitizeUser(row), message: 'Login successful. Redirecting to dashboard.' });
 });
 
 apiRouter.post('/auth/register', (req, res) => {
@@ -192,8 +198,22 @@ apiRouter.post('/auth/register', (req, res) => {
   }
 
   const d = parsed.data;
-  const normalizedEmail = d.email.toLowerCase();
-  const existing = db.prepare('SELECT id FROM users WHERE lower(email) = ?').get(normalizedEmail);
+  const normalizedEmail = d.email.trim().toLowerCase();
+  const normalizedOfficialEmail = d.officialEmail ? d.officialEmail.trim().toLowerCase() : null;
+  const existing = db
+    .prepare(
+      `SELECT id FROM users
+       WHERE lower(email) = ?
+          OR (official_email IS NOT NULL AND lower(official_email) = ?)
+          OR (? IS NOT NULL AND (lower(email) = ? OR (official_email IS NOT NULL AND lower(official_email) = ?)))`
+    )
+    .get(
+      normalizedEmail,
+      normalizedEmail,
+      normalizedOfficialEmail,
+      normalizedOfficialEmail,
+      normalizedOfficialEmail
+    );
   if (existing) {
     res.status(409).json({ error: 'An account with this email already exists. Please sign in instead.' });
     return;
@@ -246,7 +266,7 @@ apiRouter.post('/auth/register', (req, res) => {
     d.rollNumber || null,
     d.registrationNumber || null,
     d.admissionYear ?? new Date().getFullYear(),
-    d.officialEmail || null,
+    normalizedOfficialEmail,
     verificationStatus,
     digiStatus,
     digiDocs,
@@ -278,9 +298,15 @@ apiRouter.post('/auth/register', (req, res) => {
     name: String(row.name),
     role: row.role as 'student' | 'faculty' | 'admin',
     isDemo: false,
+    tokenVersion: Number(row.token_version ?? 1),
   });
 
-  res.status(201).json({ token, user: sanitizeUser(row) });
+  setSessionCookie(res, token);
+  res.status(201).json({
+    token,
+    user: sanitizeUser(row),
+    message: 'Account created successfully.',
+  });
 });
 
 apiRouter.post('/auth/login', (req, res) => {
@@ -288,30 +314,55 @@ apiRouter.post('/auth/login', (req, res) => {
     .object({
       email: z.string().trim().email(),
       password: z.string().min(1),
+      portalRole: z.enum(['student', 'faculty']).optional(),
     })
     .safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Please enter a valid email address and password.' });
     return;
   }
-  const normalizedEmail = parsed.data.email.toLowerCase();
+  const normalizedEmail = parsed.data.email.trim().toLowerCase();
   const row = db
     .prepare(
       `SELECT u.*, c.name AS college_name, c.university AS university_name
        FROM users u LEFT JOIN colleges c ON c.id = u.college_id
-       WHERE lower(u.email) = ?`
+       WHERE lower(u.email) = ? OR (u.official_email IS NOT NULL AND lower(u.official_email) = ?)`
     )
-    .get(normalizedEmail) as Record<string, unknown> | undefined;
+    .get(normalizedEmail, normalizedEmail) as Record<string, unknown> | undefined;
 
-  if (row && Boolean(row.is_demo)) {
+  if (!row) {
     res.status(401).json({
-      error: `This is a demonstration profile (${row.name}). Click its card under Demonstration Sample Profiles below to enter directly without a password.`,
+      error:
+        parsed.data.portalRole === 'faculty'
+          ? 'No faculty account found with this email. Please create a faculty account first.'
+          : 'Account not registered. Please complete Student Onboarding.',
     });
     return;
   }
 
-  if (!row || !verifyPassword(parsed.data.password, String(row.password_hash))) {
-    res.status(401).json({ error: 'Invalid email or password. If you are new, switch to Student Onboarding to create an account.' });
+  if (Boolean(row.is_demo)) {
+    res.status(401).json({
+      error: `This is a sample profile (${row.name}). Click its card under Sample Profiles below to sign in directly.`,
+    });
+    return;
+  }
+
+  if (!verifyPassword(parsed.data.password, String(row.password_hash))) {
+    res.status(401).json({ error: 'Invalid email or password.' });
+    return;
+  }
+
+  const userRole = row.role as 'student' | 'faculty' | 'admin';
+  if (parsed.data.portalRole === 'faculty' && userRole === 'student') {
+    res.status(403).json({
+      error: 'This account is registered as a Student. Please switch to the Student Login tab.',
+    });
+    return;
+  }
+  if (parsed.data.portalRole === 'student' && (userRole === 'faculty' || userRole === 'admin')) {
+    res.status(403).json({
+      error: 'This account is registered as Faculty/Admin. Please switch to the Faculty Login tab.',
+    });
     return;
   }
 
@@ -319,10 +370,214 @@ apiRouter.post('/auth/login', (req, res) => {
     id: Number(row.id),
     email: String(row.email),
     name: String(row.name),
-    role: row.role as 'student' | 'faculty' | 'admin',
-    isDemo: Boolean(row.is_demo),
+    role: userRole,
+    isDemo: false,
+    tokenVersion: Number(row.token_version ?? 1),
   });
-  res.json({ token, user: sanitizeUser(row) });
+  setSessionCookie(res, token);
+  res.json({
+    token,
+    user: sanitizeUser(row),
+    message: 'Login successful. Redirecting to dashboard.',
+  });
+});
+
+apiRouter.post('/auth/logout', (_req, res) => {
+  clearSessionCookie(res);
+  res.json({ success: true, message: 'Logged out successfully.' });
+});
+
+apiRouter.post('/auth/forgot-password', (req, res) => {
+  const parsed = z
+    .object({
+      email: z.string().trim().email(),
+      identifier: z.string().trim().min(2).max(60),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Please enter your registered email and Roll Number / Faculty ID.' });
+    return;
+  }
+  const normalizedEmail = parsed.data.email.trim().toLowerCase();
+  const normalizedId = parsed.data.identifier.trim().toLowerCase();
+
+  const row = db
+    .prepare(
+      `SELECT id, email, name, is_demo, roll_number, registration_number
+       FROM users
+       WHERE lower(email) = ? OR (official_email IS NOT NULL AND lower(official_email) = ?)`
+    )
+    .get(normalizedEmail, normalizedEmail) as
+    | {
+        id: number;
+        email: string;
+        name: string;
+        is_demo: number;
+        roll_number: string | null;
+        registration_number: string | null;
+      }
+    | undefined;
+
+  if (!row) {
+    res.status(404).json({
+      error: 'No account found with that email. Please complete Student Onboarding or Faculty Account Creation.',
+    });
+    return;
+  }
+  if (row.is_demo) {
+    res.status(400).json({
+      error: 'Sample profiles do not use passwords. Click the profile card on the Sign In screen to enter directly.',
+    });
+    return;
+  }
+
+  const storedRoll = (row.roll_number || '').trim().toLowerCase();
+  const storedReg = (row.registration_number || '').trim().toLowerCase();
+  const matchesId =
+    (storedRoll && storedRoll === normalizedId) || (storedReg && storedReg === normalizedId);
+
+  if (!matchesId) {
+    res.status(403).json({
+      error:
+        'Roll Number / Registration Number / Faculty ID did not match this account. Please double-check or ask an administrator for a one-time reset code.',
+    });
+    return;
+  }
+
+  // Invalidate any previous unused reset codes for this user
+  db.prepare(`DELETE FROM password_reset_tokens WHERE user_id = ? AND used_at IS NULL`).run(row.id);
+
+  const rawCode = crypto.randomBytes(6).toString('hex').toUpperCase();
+  const tokenHash = hashResetToken(rawCode);
+  const expiresAt = Date.now() + 15 * 60 * 1000; // 15 minutes
+  db.prepare(
+    `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)`
+  ).run(row.id, tokenHash, expiresAt);
+
+  res.json({
+    success: true,
+    resetCode: rawCode,
+    expiresInMinutes: 15,
+    message: 'Identity verified. Use this one-time reset code within 15 minutes to set a new password.',
+  });
+});
+
+apiRouter.post('/auth/reset-password', (req, res) => {
+  const parsed = z
+    .object({
+      email: z.string().trim().email(),
+      resetCode: z.string().trim().min(6).max(64),
+      newPassword: z.string().min(8).max(128),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: 'Enter your registered email, valid reset code, and a new password of at least 8 characters.',
+    });
+    return;
+  }
+
+  const normalizedEmail = parsed.data.email.trim().toLowerCase();
+  const userRow = db
+    .prepare(
+      `SELECT id, is_demo FROM users
+       WHERE lower(email) = ? OR (official_email IS NOT NULL AND lower(official_email) = ?)`
+    )
+    .get(normalizedEmail, normalizedEmail) as { id: number; is_demo: number } | undefined;
+
+  if (!userRow || userRow.is_demo) {
+    res.status(400).json({ error: 'Invalid or expired reset request.' });
+    return;
+  }
+
+  const tokenHash = hashResetToken(parsed.data.resetCode.toUpperCase());
+  const tokenRow = db
+    .prepare(
+      `SELECT id, expires_at, used_at FROM password_reset_tokens
+       WHERE user_id = ? AND token_hash = ?
+       ORDER BY id DESC LIMIT 1`
+    )
+    .get(userRow.id, tokenHash) as
+    | { id: number; expires_at: number; used_at: string | null }
+    | undefined;
+
+  if (!tokenRow || tokenRow.used_at || Date.now() > tokenRow.expires_at) {
+    res.status(400).json({ error: 'Invalid or expired reset code. Please request a new code.' });
+    return;
+  }
+
+  const newHash = hashPassword(parsed.data.newPassword);
+  db.prepare(
+    `UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1 WHERE id = ?`
+  ).run(newHash, userRow.id);
+  db.prepare(`UPDATE password_reset_tokens SET used_at = datetime('now') WHERE id = ?`).run(tokenRow.id);
+  clearSessionCookie(res);
+
+  res.json({
+    success: true,
+    message: 'Password reset successfully. You can now sign in with your new password.',
+  });
+});
+
+apiRouter.post('/auth/change-password', requireAuth, (req, res) => {
+  const parsed = z
+    .object({
+      currentPassword: z.string().min(1),
+      newPassword: z.string().min(8).max(128),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Enter your current password and a new password of at least 8 characters.' });
+    return;
+  }
+  if (parsed.data.currentPassword === parsed.data.newPassword) {
+    res.status(400).json({ error: 'New password must be different from your current password.' });
+    return;
+  }
+
+  const row = db
+    .prepare(
+      `SELECT u.*, c.name AS college_name, c.university AS university_name
+       FROM users u LEFT JOIN colleges c ON c.id = u.college_id WHERE u.id = ?`
+    )
+    .get(req.user!.id) as Record<string, unknown> | undefined;
+
+  if (!row) {
+    res.status(404).json({ error: 'Account not found.' });
+    return;
+  }
+  if (Boolean(row.is_demo)) {
+    res.status(400).json({ error: 'Password changes are disabled for shared demonstration profiles.' });
+    return;
+  }
+  if (!verifyPassword(parsed.data.currentPassword, String(row.password_hash))) {
+    res.status(401).json({ error: 'Current password is incorrect.' });
+    return;
+  }
+
+  const newHash = hashPassword(parsed.data.newPassword);
+  const nextVersion = Number(row.token_version ?? 1) + 1;
+  db.prepare(`UPDATE users SET password_hash = ?, token_version = ? WHERE id = ?`).run(
+    newHash,
+    nextVersion,
+    req.user!.id
+  );
+
+  const token = createSessionToken({
+    id: Number(row.id),
+    email: String(row.email),
+    name: String(row.name),
+    role: row.role as 'student' | 'faculty' | 'admin',
+    isDemo: false,
+    tokenVersion: nextVersion,
+  });
+  setSessionCookie(res, token);
+
+  res.json({
+    success: true,
+    token,
+    message: 'Password updated successfully.',
+  });
 });
 
 apiRouter.get('/auth/me', requireAuth, (req, res) => {
@@ -1711,6 +1966,34 @@ apiRouter.patch('/admin/users/:id/verify', requireAuth, requireRole('admin'), (r
   }
   db.prepare('UPDATE users SET verification_status = ? WHERE id = ?').run(parsed.data.status, Number(req.params.id));
   res.json({ success: true });
+});
+
+apiRouter.post('/admin/users/:id/reset-code', requireAuth, requireRole('admin'), (req, res) => {
+  const userId = Number(req.params.id);
+  const userRow = db
+    .prepare(`SELECT id, name, email, is_demo FROM users WHERE id = ?`)
+    .get(userId) as { id: number; name: string; email: string; is_demo: number } | undefined;
+  if (!userRow) {
+    res.status(404).json({ error: 'User not found.' });
+    return;
+  }
+  if (userRow.is_demo) {
+    res.status(400).json({ error: 'Reset codes are only for registered non-demo accounts.' });
+    return;
+  }
+  db.prepare(`DELETE FROM password_reset_tokens WHERE user_id = ? AND used_at IS NULL`).run(userId);
+  const rawCode = crypto.randomBytes(6).toString('hex').toUpperCase();
+  const expiresAt = Date.now() + 15 * 60 * 1000;
+  db.prepare(
+    `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)`
+  ).run(userId, hashResetToken(rawCode), expiresAt);
+  res.json({
+    success: true,
+    userEmail: userRow.email,
+    resetCode: rawCode,
+    expiresInMinutes: 15,
+    message: `One-time 15-minute reset code generated for ${userRow.name}.`,
+  });
 });
 
 apiRouter.patch('/admin/reports/:id', requireAuth, requireRole('admin'), (req, res) => {

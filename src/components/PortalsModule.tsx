@@ -222,6 +222,18 @@ export function AdminPortal() {
     await load();
   }
 
+  async function generateResetCode(id: number, name: string) {
+    try {
+      const res = await apiFetch<{ resetCode: string; expiresInMinutes: number; email: string }>(
+        `/api/admin/users/${id}/reset-code`,
+        { method: 'POST' },
+      );
+      setMsg(`One-time reset code for ${name} (${res.email}): ${res.resetCode} (expires in ${res.expiresInMinutes} min).`);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Unable to generate reset code.');
+    }
+  }
+
   async function resolveReport(id: number) {
     await apiFetch(`/api/admin/reports/${id}`, {
       method: 'PATCH',
@@ -358,7 +370,7 @@ export function AdminPortal() {
                   <td className="py-3 px-4 font-mono text-xs text-slate-300">{s.roll_number || '—'}</td>
                   <td className="py-3 px-4 text-xs text-slate-300">{s.branch}</td>
                   <td className="py-3 px-4 text-xs capitalize text-violet-300">{s.verification_status.replace('_', ' ')}</td>
-                  <td className="py-3 px-6 text-right">
+                  <td className="py-3 px-6 text-right space-x-3 whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => verifyStudent(s.id, 'verified')}
@@ -366,6 +378,15 @@ export function AdminPortal() {
                     >
                       Mark Verified
                     </button>
+                    {!s.is_demo && (
+                      <button
+                        type="button"
+                        onClick={() => generateResetCode(s.id, s.name)}
+                        className="text-xs text-cyan-300 hover:underline underline-offset-4"
+                      >
+                        Reset Code
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

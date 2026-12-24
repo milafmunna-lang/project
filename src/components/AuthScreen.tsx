@@ -25,7 +25,7 @@ interface AuthScreenProps {
 
 export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [portalRole, setPortalRole] = useState<'student' | 'faculty'>('student');
-  const [mode, setMode] = useState<'signin' | 'register'>('signin');
+  const [mode, setMode] = useState<'signin' | 'register' | 'forgot'>('signin');
   const [regStep, setRegStep] = useState<1 | 2 | 3 | 4>(1);
   const [demoAccounts, setDemoAccounts] = useState<DemoAccount[]>([]);
   const [demoLoading, setDemoLoading] = useState(true);
@@ -34,6 +34,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [colleges, setColleges] = useState<College[]>([]);
   const [collegeSearch, setCollegeSearch] = useState('');
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
   const [activeDemoId, setActiveDemoId] = useState<number | null>(null);
 
@@ -41,6 +42,13 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPw, setShowLoginPw] = useState(false);
+
+  // Forgot / Reset Password fields
+  const [fpEmail, setFpEmail] = useState('');
+  const [fpIdentifier, setFpIdentifier] = useState('');
+  const [fpResetCode, setFpResetCode] = useState('');
+  const [fpNewPassword, setFpNewPassword] = useState('');
+  const [fpStep, setFpStep] = useState<'request' | 'reset'>('request');
 
   // Shared registration fields
   const [name, setName] = useState('');
@@ -119,14 +127,16 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
 
   async function handleDemoLogin(userId: number) {
     setError('');
+    setSuccessMsg('');
     setLoading(true);
     setActiveDemoId(userId);
     try {
-      const data = await apiFetch<{ token: string; user: UserProfile }>('/api/auth/demo-login', {
+      const data = await apiFetch<{ token: string; user: UserProfile; message?: string }>('/api/auth/demo-login', {
         method: 'POST',
         body: JSON.stringify({ userId }),
       });
       setAuthToken(data.token);
+      setSuccessMsg(data.message || 'Login successful. Redirecting to dashboard.');
       onAuthenticated(data.user);
     } catch (e) {
       setError((e as Error).message || 'Unable to open demo profile.');
@@ -139,6 +149,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   async function handleSignIn(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    setSuccessMsg('');
     const cleanEmail = loginEmail.trim();
     if (!cleanEmail || !cleanEmail.includes('@')) {
       setError('Please enter a valid email address.');
@@ -154,14 +165,78 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     }
     setLoading(true);
     try {
-      const data = await apiFetch<{ token: string; user: UserProfile }>('/api/auth/login', {
+      const data = await apiFetch<{ token: string; user: UserProfile; message?: string }>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email: cleanEmail, password: loginPassword }),
+        body: JSON.stringify({
+          email: cleanEmail,
+          password: loginPassword,
+          portalRole,
+        }),
       });
       setAuthToken(data.token);
+      setSuccessMsg(data.message || 'Login successful. Redirecting to dashboard.');
       onAuthenticated(data.user);
     } catch (err) {
-      setError((err as Error).message || 'Sign in failed. Please try again.');
+      setError((err as Error).message || 'Invalid email or password.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleForgotRequest(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setSuccessMsg('');
+    if (!fpEmail.trim().includes('@') || !fpIdentifier.trim()) {
+      setError('Enter your registered email and Roll Number / Registration No. / Faculty ID.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await apiFetch<{ resetCode: string; message: string }>('/api/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: fpEmail.trim(),
+          identifier: fpIdentifier.trim(),
+        }),
+      });
+      setFpResetCode(res.resetCode);
+      setFpStep('reset');
+      setSuccessMsg(res.message);
+    } catch (err) {
+      setError((err as Error).message || 'Could not verify account.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleResetSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setSuccessMsg('');
+    if (!fpResetCode.trim() || fpNewPassword.length < 8) {
+      setError('Enter the reset code and a new password of at least 8 characters.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await apiFetch<{ message: string }>('/api/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: fpEmail.trim(),
+          resetCode: fpResetCode.trim(),
+          newPassword: fpNewPassword,
+        }),
+      });
+      setSuccessMsg(res.message);
+      setLoginEmail(fpEmail.trim());
+      setLoginPassword('');
+      setFpResetCode('');
+      setFpNewPassword('');
+      setFpStep('request');
+      setMode('signin');
+    } catch (err) {
+      setError((err as Error).message || 'Password reset failed.');
     } finally {
       setLoading(false);
     }
@@ -169,9 +244,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
 
   async function handleRegisterComplete() {
     setError('');
+    setSuccessMsg('');
     setLoading(true);
     try {
-      const data = await apiFetch<{ token: string; user: UserProfile }>('/api/auth/register', {
+      const data = await apiFetch<{ token: string; user: UserProfile; message?: string }>('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({
           name: name.trim(),
@@ -195,6 +271,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         }),
       });
       setAuthToken(data.token);
+      setSuccessMsg(data.message || 'Account created successfully.');
       onAuthenticated(data.user);
     } catch (err) {
       setError((err as Error).message || 'Unable to complete registration.');
@@ -386,7 +463,137 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             </div>
           )}
 
-          {mode === 'signin' ? (
+          {successMsg && (
+            <div
+              role="status"
+              className="rounded-xl border border-emerald-300 bg-emerald-50/90 px-4 py-3 text-sm text-emerald-800 flex items-start gap-2.5"
+            >
+              <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          {mode === 'forgot' ? (
+            <div className="campus-surface rounded-2xl p-6 space-y-4">
+              <div>
+                <h2 className="font-display text-xl font-bold text-[#0b2545]">
+                  Recover Account Password
+                </h2>
+                <p className="text-sm text-[#486581] mt-1">
+                  {fpStep === 'request'
+                    ? 'Verify your registered email and Roll Number / Registration No. / Faculty ID to generate a one-time reset code.'
+                    : 'Enter your one-time reset code (valid for 15 minutes) and choose a new password.'}
+                </p>
+              </div>
+
+              {fpStep === 'request' ? (
+                <form onSubmit={handleForgotRequest} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-medium text-[#335474] mb-1">Registered Email</label>
+                    <input
+                      type="email"
+                      required
+                      value={fpEmail}
+                      onChange={(e) => setFpEmail(e.target.value)}
+                      placeholder="your-email@college.edu"
+                      className="ice-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#335474] mb-1">
+                      Roll Number / Registration No. / Faculty ID
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={fpIdentifier}
+                      onChange={(e) => setFpIdentifier(e.target.value)}
+                      placeholder="e.g. 26CS108 or FAC-CSE-21"
+                      className="ice-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="ice-btn-primary w-full py-2.5 px-4 rounded-xl text-sm font-semibold disabled:opacity-60"
+                  >
+                    {loading ? 'Verifying...' : 'Verify & Get Reset Code'}
+                  </button>
+                  <div className="text-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFpStep('reset');
+                        setError('');
+                        setSuccessMsg('');
+                      }}
+                      className="text-xs font-medium text-sky-700 hover:text-sky-900 underline underline-offset-4"
+                    >
+                      Already have a reset code from an Admin? Enter it here
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleResetSubmit} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-medium text-[#335474] mb-1">Registered Email</label>
+                    <input
+                      type="email"
+                      required
+                      value={fpEmail}
+                      onChange={(e) => setFpEmail(e.target.value)}
+                      className="ice-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#335474] mb-1">One-Time Reset Code</label>
+                    <input
+                      type="text"
+                      required
+                      value={fpResetCode}
+                      onChange={(e) => setFpResetCode(e.target.value.toUpperCase())}
+                      placeholder="12-character code"
+                      className="ice-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono tracking-wider"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#335474] mb-1">
+                      New Password (min 8 characters)
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      value={fpNewPassword}
+                      onChange={(e) => setFpNewPassword(e.target.value)}
+                      placeholder="Create a new strong password"
+                      className="ice-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="ice-btn-primary w-full py-2.5 px-4 rounded-xl text-sm font-semibold disabled:opacity-60"
+                  >
+                    {loading ? 'Resetting...' : 'Set New Password'}
+                  </button>
+                </form>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signin');
+                  setFpStep('request');
+                  setError('');
+                  setSuccessMsg('');
+                }}
+                className="ice-btn-ghost w-full py-2 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-1"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" /> Back to Sign In
+              </button>
+            </div>
+          ) : mode === 'signin' ? (
             <div className="space-y-5">
               <form onSubmit={handleSignIn} className="campus-surface rounded-2xl p-6 space-y-4">
                 <div>
@@ -433,7 +640,22 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
 
                 {!matchedDemoByEmail && (
                   <div>
-                    <label className="block text-xs font-medium text-[#335474] mb-1.5">Password</label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-medium text-[#335474]">Password</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFpEmail(loginEmail.trim());
+                          setFpStep('request');
+                          setError('');
+                          setSuccessMsg('');
+                          setMode('forgot');
+                        }}
+                        className="text-xs font-medium text-sky-700 hover:text-sky-900 underline underline-offset-2"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
                     <div className="relative">
                       <input
                         type={showLoginPw ? 'text' : 'password'}
